@@ -1,0 +1,10 @@
+bin/
+obj/
+TestResults/
+*.db*
+*.sqlite*
+*.user
+.env*
+secrets*.json
+photos/
+*.binlog
