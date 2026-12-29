@@ -66,6 +66,7 @@
     </ItemGroup>
 
     <ItemGroup>
+        <ProjectReference Include="../Gradebook/Gradebook.csproj" />
         <PackageReference Include="Microsoft.Extensions.Validation" Version="10.0.16" />
         <PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
         <PackageReference Include="Microsoft.AspNetCore.Components.WebView.Maui" Version="$(MauiVersion)" />

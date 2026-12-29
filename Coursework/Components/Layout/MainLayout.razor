@@ -1,17 +1,37 @@
-﻿@inherits LayoutComponentBase
+@inherits LayoutComponentBase
+@inject Account Auth
+@inject NavigationManager Nav
 
-<div class="page">
-    <div class="sidebar">
-        <NavMenu />
-    </div>
+@if (!Auth.SignedIn)
+{
+    <main class="gate"><Credentials Changed="Refresh" /></main>
+}
+else
+{
+    <header>
+        <strong>Gradebook</strong>
+        <nav>
+            <NavLink href="" Match="NavLinkMatch.All">Students</NavLink>
+            <NavLink href="subjects">Subjects</NavLink>
+            <NavLink href="database">Database</NavLink>
+            <NavLink href="account">Account</NavLink>
+        </nav>
+        <button @onclick="() => Exit(true)">Lock</button>
+        <button @onclick="() => Exit(false)">Sign out</button>
+    </header>
+    <main><CascadingValue Value="this">@Body</CascadingValue></main>
+}
 
-    <main>
-        <div class="top-row px-4">
-            <a href="https://learn.microsoft.com/aspnet/core/" target="_blank">About</a>
-        </div>
+@code {
+    void Exit(bool locked)
+    {
+        Auth.SignOut(locked);
+        Refresh();
+    }
 
-        <article class="content px-4">
-            @Body
-        </article>
-    </main>
-</div>
+    public void Refresh()
+    {
+        Nav.NavigateTo("/",replace:true);
+        StateHasChanged();
+    }
+}

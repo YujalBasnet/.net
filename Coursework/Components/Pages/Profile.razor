@@ -1,0 +1,5 @@
+@page "/account"
+<Credentials Changing="true" Changed="Layout.Refresh" />
+@code {
+    [CascadingParameter] public MainLayout Layout { get; set; } = default!;
+}

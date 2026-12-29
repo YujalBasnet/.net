@@ -1,0 +1,121 @@
+@page "/subjects"
+@inherits WorkForm
+@inject Schemes Service
+@inject IJSRuntime JS
+
+<div class="line"><h1>Subjects</h1>
+<button class="primary" disabled="@Busy" @onclick="() => EditSubject(new())">+ Add subject</button></div>
+<div role="status">@Message</div>
+<fieldset disabled="@Busy" class="split">
+    <aside>
+        @foreach(var row in subjects)
+        {
+            <button class="@(row==selected?"selected":"")" @onclick="() => Run(() => Select(row))">
+                <strong>@row.Code</strong> · @(row.IsFinalised?"Finalised":"Draft")<br />@row.Title
+            </button>
+        }
+    </aside>
+    <section class="panel">
+        @if (subject!=null)
+        {
+            <form @onsubmit="SaveSubject" @onsubmit:preventDefault>
+                <h2>@(subject.SubjectId==0?"New subject":"Edit subject")</h2>
+                <label>Code<input required @bind="subject.Code" /></label>
+                <label>Title<input required @bind="subject.Title" /></label>
+                <button class="primary">Save subject</button>
+                <button type="button" @onclick="() => subject=null">Cancel</button>
+            </form>
+        }
+        else if (selected is {} current)
+        {
+            <div class="line">
+                <h2>@current.Code · @current.Title</h2>
+                <button @onclick="() => EditSubject(current with {})">Edit subject</button>
+                <button @onclick="() => Delete(current)">Remove subject</button>
+            </div>
+            <p>@(current.IsFinalised?"Finalised · Saving changes returns this scheme to draft.":"Draft")</p>
+            <progress value="@Preview" max="10000" aria-label="Total weighting"></progress>
+            <p><strong>@(Preview/100m)% total</strong> · @((10000-Preview)/100m)% remaining</p>
+            @if (parts.Count==0) { <p>No assessments yet.</p> }
+            @foreach(var item in parts)
+            {
+                <article class="line">
+                    <strong class="grow">@item.Name</strong>
+                    <span>@item.MaxMark marks · @(item.WeightBp/100m)%</span>
+                    <button @onclick="() => EditPart(item with {})">Edit</button>
+                    <button @onclick="() => Remove(item)">Remove</button>
+                </article>
+            }
+            @if (part!=null)
+            {
+                <form @onsubmit="SavePart" @onsubmit:preventDefault>
+                    <label>Component name<input required @bind="part.Name" /></label>
+                    <div class="grid">
+                        <label>Maximum mark<input required inputmode="decimal" @bind="part.MaxMark" /></label>
+                        <label>Weight (%)<input required inputmode="decimal" @bind="weight" @bind:event="oninput" /></label>
+                    </div>
+                    <button class="primary">Save component</button>
+                    <button type="button" @onclick="() => part=null">Cancel</button>
+                </form>
+            }
+            else
+            {
+                <div class="line">
+                    <button @onclick="() => EditPart(new Assessment { SubjectId=current.SubjectId })">+ Add component</button>
+                    @if (!current.IsFinalised)
+                    {
+                        <button class="primary" disabled="@(Preview!=10000)" @onclick="() => Finalise(current)">Finalise scheme</button>
+                    }
+                </div>
+            }
+        }
+        else { <p>Add a subject to start planning assessments.</p> }
+    </section>
+</fieldset>
+@code {
+    List<Subject> subjects=[];
+    List<Assessment> parts=[];
+    Subject? subject,selected;
+    Assessment? part;
+    string weight="";
+    int Preview
+    {
+        get
+        {
+            int total=parts.Sum(x=>x.WeightBp);
+            if (part==null) return total;
+            try { return total-part.WeightBp+Schemes.BasisPoints(weight); }
+            catch (Rule) { return total-part.WeightBp; }
+        }
+    }
+    protected override Task OnInitializedAsync() => Run(() => Load(0));
+    async Task Load(int id)
+    {
+        subjects=await Service.List();
+        await Select(subjects.Find(s=>s.SubjectId==id) ?? subjects.FirstOrDefault());
+    }
+    async Task Select(Subject? row)
+    {
+        parts=row==null ? [] : await Service.Parts(row.SubjectId);
+        selected=row; part=null; subject=null;
+    }
+    void EditSubject(Subject row) { subject=row; part=null; Message=""; }
+    void EditPart(Assessment row)
+    {
+        part=row; Message="";
+        weight=row.WeightBp==0?"":(row.WeightBp/100m).ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+    Task SaveSubject() => Run(async () => await Load(await Service.Save(subject!)),"Subject saved as draft.");
+    Task SavePart() => Run(async () => { await Service.Save(part!,weight); await Load(selected!.SubjectId); },"Component saved as draft.");
+    Task Finalise(Subject row) => Run(async () => { await Service.Finalise(row.SubjectId); await Load(row.SubjectId); },"Scheme finalised.");
+    async Task Delete(Subject row)
+    {
+        if (await JS.InvokeAsync<bool>("confirm",$"Permanently delete {row.Code} and all its components ({parts.Count})?"))
+            await Run(async () => { await Service.Delete(row.SubjectId); await Load(0); },"Subject removed.");
+    }
+    async Task Remove(Assessment row)
+    {
+        if (await JS.InvokeAsync<bool>("confirm",$"Remove {row.Name} and return to draft?"))
+            await Run(async () => { await Service.Remove(row); await Load(row.SubjectId); },"Component removed.");
+    }
+}

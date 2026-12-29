@@ -15,6 +15,14 @@ public static class MauiProgram
 			});
 
 		builder.Services.AddMauiBlazorWebView();
+		builder.Services.AddScoped<GradebookSession>();
+		builder.Services.AddScoped<Gradebook.Database>(services =>
+			services.GetRequiredService<GradebookSession>().Current
+			?? throw new InvalidOperationException("Open a gradebook before using account services."));
+		builder.Services.AddSingleton(TimeProvider.System);
+		builder.Services.AddScoped<Gradebook.Account>();
+		builder.Services.AddScoped<Gradebook.Students>();
+		builder.Services.AddScoped<Gradebook.Schemes>();
 
 #if DEBUG
 		builder.Services.AddBlazorWebViewDeveloperTools();

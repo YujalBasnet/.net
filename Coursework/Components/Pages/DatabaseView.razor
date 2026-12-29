@@ -1,0 +1,43 @@
+@page "/database"
+@inject GradebookSession Session
+@inject Account Auth
+@using System.Diagnostics
+<section class="panel connection">
+    <small>GRADEBOOK &nbsp; / &nbsp; SQLITE</small>
+    <h1>Connected database</h1>
+    <p>SQLite reported this file when the connection opened.</p>
+    <code>@Session.ActivePath</code>
+    <p>Verified tables &middot; Teacher, Student, Subject, Assessment</p>
+    <div class="line">
+        <button class="primary" @onclick="OpenBrowser">Open in DB Browser</button>
+        <button @onclick="Reveal">Show in folder</button>
+    </div>
+    <p role="status">@message</p>
+    <p>In DB Browser, choose Browse Data and select Student. Refresh after saving a student. Restart Gradebook to select a different file.</p>
+</section>
+
+@code {
+    string message = "";
+    void OpenBrowser()
+    {
+        var exe = new[] { Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86 }
+            .Select(folder => Environment.GetFolderPath(folder)).Where(dir => dir.Length > 0)
+            .Select(dir => System.IO.Path.Combine(dir,"DB Browser for SQLite","DB Browser for SQLite.exe"))
+            .FirstOrDefault(File.Exists);
+        if (exe == null) { message="Open DB Browser manually, press Ctrl+Shift+O and paste the path above."; return; }
+        Launch(exe,"--read-only",Session.ActivePath);
+    }
+    void Reveal() => Launch(System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe"),"/select,",Session.ActivePath);
+    void Launch(string exe, params string[] args)
+    {
+        if (!Auth.SignedIn || !File.Exists(Session.ActivePath)) { message="Check your session and database file."; return; }
+        try
+        {
+            var start = new ProcessStartInfo(exe) { UseShellExecute=false };
+            foreach (var arg in args) start.ArgumentList.Add(arg);
+            Process.Start(start)?.Dispose();
+            message="If the viewer did not open, use Open Database Read Only and paste the path above.";
+        }
+        catch (Exception) { message="Open the file manually using the path above."; }
+    }
+}

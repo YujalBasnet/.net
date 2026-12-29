@@ -1,0 +1,80 @@
+@inject GradebookSession Session
+@inject IJSRuntime JS
+
+<main class="gate">
+    <section class="panel connection">
+        <small>GRADEBOOK &nbsp; / &nbsp; SQLITE</small>
+        <h1>Connect to your gradebook</h1>
+        <p>Choose the file you opened in DB Browser for SQLite. Your data stays in that file.</p>
+        <fieldset disabled="@busy">
+            @foreach (var path in candidates)
+            {
+                <button class="db-choice" @onclick="() => Open(path)">
+                    <strong>@(path == last ? "Last connected" : "Open grades.db")</strong>
+                    <span>@path</span>
+                </button>
+            }
+            <div class="line">
+                <button class="primary" @onclick="Browse">Browse for existing database</button>
+                @if (!File.Exists(newPath))
+                {
+                    <button @onclick="Create">Create new gradebook</button>
+                }
+            </div>
+        </fieldset>
+        <p role="status">@(busy ? "Checking SQLite tables…" : message)</p>
+    </section>
+</main>
+
+@code {
+    [Parameter] public EventCallback Connected { get; set; }
+    const string Key = "gradebook.lastPath";
+    string last = "", newPath = "", message = "";
+    string[] candidates = [];
+    bool busy;
+    protected override void OnInitialized()
+    {
+        var root = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        newPath = Path.Combine(root, "grades.db");
+        try { last = Microsoft.Maui.Storage.Preferences.Default.Get(Key, ""); }
+        catch (Exception) { message = "Previous location unavailable. Choose a file."; }
+        candidates = new[] { last,
+            Path.Combine(root,"User Name","com.companyname.coursework","Data","grades.db"),
+            Path.Combine(Microsoft.Maui.Storage.FileSystem.AppDataDirectory,"grades.db"),
+            newPath
+        }.Where(File.Exists).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+    }
+    async Task Browse()
+    {
+        try
+        {
+            var file = await Microsoft.Maui.ApplicationModel.MainThread.InvokeOnMainThreadAsync(
+                async () => await Microsoft.Maui.Storage.FilePicker.Default.PickAsync(
+                    new Microsoft.Maui.Storage.PickOptions { PickerTitle = "Select the grades.db file shown in DB Browser" }));
+            if (file != null) await Open(file.FullPath);
+        }
+        catch (Exception) { message = "Unable to select that file. Choose a local SQLite file."; }
+    }
+    async Task Create()
+    {
+        if (await JS.InvokeAsync<bool>("confirm", $"Start a separate empty gradebook at {newPath}? To keep using previous records, cancel and open the original file."))
+            await Open(newPath, true);
+    }
+    async Task Open(string path, bool create=false)
+    {
+        if (busy) return;
+        busy = true;
+        try
+        {
+            if (!new[]{".db",".sqlite",".sqlite3"}.Contains(System.IO.Path.GetExtension(path),StringComparer.OrdinalIgnoreCase))
+                throw new Rule("Select a .db, .sqlite or .sqlite3 database file.");
+            await Session.Connect(path,create);
+            try { Microsoft.Maui.Storage.Preferences.Default.Set(Key,Session.ActivePath); }
+            catch (Exception) { System.Diagnostics.Debug.WriteLine("Unable to remember gradebook path."); }
+        }
+        catch (Rule e) { message=e.Message; }
+        catch (Exception) { message="Unable to open this file. Check permissions and close other copies of the app."; }
+        finally { busy=false; }
+        if (Session.Current != null) await Connected.InvokeAsync();
+    }
+}

@@ -1,0 +1,44 @@
+@inherits WorkForm
+@inject Students Service
+<form class="panel" @onsubmit="Save" @onsubmit:preventDefault>
+    <h2>@(Row.StudentId==0?"Add":"Edit") student</h2>
+    <fieldset disabled="@Busy">
+        <div class="grid">
+            <label>Student number<input required @bind="Row.StudentNo" /></label>
+            <label>Full name<input required @bind="Row.FullName" /></label>
+            <label>Programme<input required @bind="Row.Programme" /></label>
+            <label>Class<input required @bind="Row.ClassName" /></label>
+            <label>Semester<input type="number" required min="1" @bind="Row.Semester" /></label>
+            <label>Email (optional)<input type="email" @bind="Row.Email" /></label>
+        </div>
+        <div class="line">
+            <Portrait Data="Row.Photo" />
+            <button type="button" @onclick="Pick">@(Row.Photo==null?"Choose":"Replace") photo</button>
+            @if (Row.Photo!=null) { <button type="button" @onclick="() => Row.Photo=null">Remove photo</button> }
+            <span>Optional · PNG or JPEG · 2 MiB max</span>
+        </div>
+        <div role="alert">@Message</div>
+        <button class="primary">Save student</button>
+        <button type="button" @onclick="Cancel">Cancel</button>
+    </fieldset>
+</form>
+@code {
+    [Parameter,EditorRequired] public Student Row { get; set; } = default!;
+    [Parameter] public EventCallback Cancel { get; set; }
+    [Parameter] public EventCallback Saved { get; set; }
+    Task Save() => Run(async () => { await Service.Save(Row); await Saved.InvokeAsync(); });
+    Task Pick() => Run(async () =>
+    {
+        var file=await FilePicker.Default.PickAsync(new PickOptions { FileTypes=FilePickerFileType.Images });
+        if (file==null) return;
+        Row.Photo=await Task.Run(async () =>
+        {
+            using var stream=await file.OpenReadAsync();
+            var buffer=new byte[Photos.Limit+1];
+            var length=await stream.ReadAtLeastAsync(buffer,buffer.Length,false);
+            var data=buffer[..length];
+            Photos.Check(data);
+            return data;
+        });
+    });
+}

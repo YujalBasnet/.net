@@ -1,5 +1,71 @@
-﻿@page "/"
+@page "/"
+@inherits WorkForm
+@inject Students DirectoryService
+@inject IJSRuntime JS
 
-<h1>Hello, world!</h1>
+<div class="line"><h1>Students</h1>
+<button class="primary" disabled="@(Busy || edit!=null)" @onclick="() => Open(new())">+ Add student</button></div>
+@if (edit != null)
+{
+    <StudentForm Row="edit" Saved="Saved" Cancel="() => edit=null" />
+}
+else
+{
+    <form @onsubmit="Search" @onsubmit:preventDefault>
+        <fieldset class="line" disabled="@Busy">
+            <label>Search name or ID<input type="search" @bind="query" /></label>
+            <label>Programme<select @bind="programme"><option value="">All programmes</option>
+                @foreach(var p in programmes) { <option>@p</option> }
+            </select></label>
+            <label>Status<select @bind="status"><option>Active</option><option>All</option></select></label>
+            <button>Apply filters</button>
+        </fieldset>
+    </form>
+    <section class="panel">
+        @if (rows.Count==0 && !Busy) { <p>No students found. Add a student or adjust the filters.</p> }
+        @foreach(var s in rows)
+        {
+            var action=s.IsActive ? "Deactivate" : "Reactivate";
+            <article class="line">
+                <Portrait Data="s.Photo" />
+                <div class="grow"><strong>@s.FullName</strong><div>@s.StudentNo · @(s.IsActive?"Active":"Inactive")</div></div>
+                <div class="grow">@s.Programme<div>Semester @s.Semester · @s.ClassName</div></div>
+                <button disabled="@Busy" @onclick="() => Open(s with {})">Edit</button>
+                <button disabled="@Busy" @onclick="() => Toggle(s,action)">@action</button>
+            </article>
+        }
+        <footer class="line">
+            <span class="grow">@count students · Page @(page+1)</span>
+            <button disabled="@(Busy || page==0)" @onclick="() => Move(-1)">Previous</button>
+            <button disabled="@(Busy || (page+1)*Students.Size>=count)" @onclick="() => Move(1)">Next</button>
+        </footer>
+    </section>
+}
+<div role="status">@Message</div>
 
-Welcome to your new app.
+@code {
+    List<Student> rows=[];
+    List<string> programmes=[];
+    Student? edit;
+    string query="", programme="", status="Active";
+    int page,count;
+    protected override Task OnInitializedAsync() => Search();
+    void Open(Student row) { Message=""; edit=row; }
+    Task Search() => Run(async () => { page=0; await Reload(); });
+    Task Move(int delta) => Run(async () => { page+=delta; await Reload(); });
+    async Task Reload()
+    {
+        (rows,programmes,count)=await DirectoryService.Find(query,programme,status=="All",page);
+        if (page>0 && rows.Count==0) { page=0; await Reload(); }
+    }
+    Task Saved() => Run(async () =>
+    {
+        edit=null; query=programme=""; status="All"; page=0;
+        await Reload();
+    },"Student saved.");
+    async Task Toggle(Student s,string action)
+    {
+        if (await JS.InvokeAsync<bool>("confirm",$"{action} {s.StudentNo}? The record will be retained."))
+            await Run(async () => { await DirectoryService.SetActive(s.StudentId,!s.IsActive); await Reload(); },"Status updated.");
+    }
+}
